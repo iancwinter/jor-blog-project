@@ -1,26 +1,77 @@
-import React from 'react';
+import React, {Suspense} from 'react';
 
+import { BLOG_TITLE } from '@/constants';
+import {loadBlogPost} from "@/helpers/file-helpers";
+
+import { notFound } from 'next/navigation'
 import BlogHero from '@/components/BlogHero';
-
 import styles from './postSlug.module.css';
 
-function BlogPost() {
-  return (
-    <article className={styles.wrapper}>
-      <BlogHero
-        title="Example post!"
-        publishedOn={new Date()}
-      />
-      <div className={styles.page}>
-        <p>This is where the blog post will go!</p>
-        <p>
-          You will need to use <em>MDX</em> to render all of
-          the elements created from the blog post in this
-          spot.
-        </p>
-      </div>
-    </article>
-  );
+import {MDXRemote} from 'next-mdx-remote/rsc';
+import CodeSnippet from '@/components/CodeSnippet';
+const DivisionGroupsDemo = React.lazy(
+	() => import('@/components/DivisionGroupsDemo/DivisionGroupsDemo')
+);
+const CircularColorsDemo = React.lazy(
+	() => import('@/components/CircularColorsDemo/CircularColorsDemo')
+);
+
+// Get the blog post and cache it for performance
+const getBlogPost = async function(slug) {
+	return await loadBlogPost(slug);
+};
+
+// Generate metadata for the blog post page, using the cached blog post
+export async function generateMetadata({ params }) {
+	const postSlug = await params;
+	const blogPostData = await loadBlogPost(
+		postSlug
+	);
+	// If we can't locate the blog post, this will be a 404. This
+	// means that the returned value from this function won't
+	// actually be used. We'll return `null` purely to avoid an error.
+	if (!blogPostData) {
+		return null;
+	}
+
+	const { frontmatter } = blogPostData;
+	return {
+		title: `${frontmatter.title} • ${BLOG_TITLE}`,
+		description: frontmatter.abstract
+	};
+}
+
+async function BlogPost({params}) {
+	const { postSlug } = await params;
+	const blogPostData = await loadBlogPost(postSlug);
+
+	// If there is no blog post with the slug taken from the route
+	// params, render a 404 page instead.
+	if (!blogPostData) {
+		notFound();
+	}
+
+	const { frontmatter, content } = blogPostData;
+	return (
+		<article className={styles.wrapper}>
+			<BlogHero
+				title={frontmatter.title}
+				publishedOn={new Date(frontmatter.publishedOn)}
+			/>
+			<div className={styles.page}>
+				<Suspense fallback={<div>Loading...</div>}>
+					<MDXRemote
+						source={content}
+						components={{
+							pre: CodeSnippet,
+							DivisionGroupsDemo,
+							CircularColorsDemo
+						}}
+					/>
+				</Suspense>
+			</div>
+		</article>
+	);
 }
 
 export default BlogPost;
